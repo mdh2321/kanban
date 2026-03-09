@@ -139,6 +139,27 @@ export interface AgentLiveStatus {
   current_task: string | null;
 }
 
+export type ActivityType = "info" | "success" | "error" | "warning" | "task_start" | "task_end";
+export type CronRunStatus = "success" | "failure";
+
+export interface AgentActivityEntry {
+  id: number;
+  agent_name: string;
+  type: ActivityType;
+  message: string;
+  metadata: string | null;
+  created_at: string;
+}
+
+export interface CronJobRun {
+  id: number;
+  cron_job_id: number;
+  status: CronRunStatus;
+  message: string | null;
+  started_at: string;
+  finished_at: string | null;
+}
+
 export const COLUMNS: { id: ColumnId; label: string }[] = [
   { id: "backlog", label: "Backlog" },
   { id: "in_progress", label: "In Progress" },

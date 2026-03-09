@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useCallback, useEffect, useMemo } from "react";
-import type { CronJob } from "@/lib/types";
+import type { CronJob, CronJobRun } from "@/lib/types";
 import { getCronJobs, createCronJob, updateCronJob, deleteCronJob } from "@/app/actions/cron-jobs";
+import { getRecentCronRuns } from "@/app/actions/cron-runs";
 import { CronDialog } from "./cron-dialog";
 import { PageHeader } from "@/components/layout/page-header";
 
@@ -69,6 +70,7 @@ function isSameDay(a: Date, b: Date): boolean {
 
 export function CronList() {
   const [jobs, setJobs] = useState<CronJob[]>([]);
+  const [runs, setRuns] = useState<CronJobRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [weekOffset, setWeekOffset] = useState(0);
   const [dialogState, setDialogState] = useState<
@@ -78,10 +80,33 @@ export function CronList() {
   >({ mode: "closed" });
 
   const refresh = useCallback(async () => {
-    const data = await getCronJobs();
-    setJobs(data);
+    const [jobData, runData] = await Promise.all([
+      getCronJobs(),
+      getRecentCronRuns(),
+    ]);
+    setJobs(jobData);
+    setRuns(runData);
     setLoading(false);
   }, []);
+
+  // Build a map: cronJobId -> latest run status for each day in current week
+  const runStatusByJobAndDay = useMemo(() => {
+    const map = new Map<string, CronJobRun>();
+    for (const run of runs) {
+      const runDate = new Date(run.started_at);
+      const dateKey = `${run.cron_job_id}-${runDate.getFullYear()}-${runDate.getMonth()}-${runDate.getDate()}`;
+      const existing = map.get(dateKey);
+      if (!existing || new Date(run.started_at) > new Date(existing.started_at)) {
+        map.set(dateKey, run);
+      }
+    }
+    return map;
+  }, [runs]);
+
+  function getRunForJobOnDate(jobId: number, date: Date): CronJobRun | undefined {
+    const dateKey = `${jobId}-${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+    return runStatusByJobAndDay.get(dateKey);
+  }
 
   useEffect(() => {
     refresh();
@@ -231,33 +256,50 @@ export function CronList() {
                     borderRight: i < 6 ? "1px solid var(--border)" : "none",
                   }}
                 >
-                  {dayJobs.map((job) => (
-                    <button
-                      key={job.id}
-                      onClick={() => setDialogState({ mode: "edit", job })}
-                      className="w-full cursor-pointer rounded-md px-2 py-1.5 text-left"
-                      style={{
-                        background: job.status === "active" ? "rgba(16,185,129,0.12)" : "rgba(245,158,11,0.12)",
-                        border: `1px solid ${job.status === "active" ? "rgba(16,185,129,0.25)" : "rgba(245,158,11,0.25)"}`,
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.opacity = "0.8";
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.opacity = "1";
-                      }}
-                    >
-                      <div
-                        className="truncate text-[11px] font-medium"
-                        style={{ color: job.status === "active" ? "#10b981" : "#f59e0b" }}
+                  {dayJobs.map((job) => {
+                    const run = getRunForJobOnDate(job.id, date);
+                    return (
+                      <button
+                        key={job.id}
+                        onClick={() => setDialogState({ mode: "edit", job })}
+                        className="w-full cursor-pointer rounded-md px-2 py-1.5 text-left"
+                        style={{
+                          background: job.status === "active" ? "rgba(16,185,129,0.12)" : "rgba(245,158,11,0.12)",
+                          border: `1px solid ${job.status === "active" ? "rgba(16,185,129,0.25)" : "rgba(245,158,11,0.25)"}`,
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.opacity = "0.8";
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.opacity = "1";
+                        }}
                       >
-                        {job.name}
-                      </div>
-                      <div className="truncate text-[10px]" style={{ color: "var(--fg-muted)" }}>
-                        {job.schedule}
-                      </div>
-                    </button>
-                  ))}
+                        <div className="flex items-center gap-1.5">
+                          <div
+                            className="flex-1 truncate text-[11px] font-medium"
+                            style={{ color: job.status === "active" ? "#10b981" : "#f59e0b" }}
+                          >
+                            {job.name}
+                          </div>
+                          {run && (
+                            <span
+                              className="flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-full text-[9px] font-bold"
+                              title={`${run.status === "success" ? "Succeeded" : "Failed"}${run.message ? `: ${run.message}` : ""} at ${new Date(run.started_at).toLocaleTimeString()}`}
+                              style={{
+                                background: run.status === "success" ? "rgba(16,185,129,0.2)" : "rgba(244,63,94,0.2)",
+                                color: run.status === "success" ? "#10b981" : "#f43f5e",
+                              }}
+                            >
+                              {run.status === "success" ? "\u2713" : "\u2717"}
+                            </span>
+                          )}
+                        </div>
+                        <div className="truncate text-[10px]" style={{ color: "var(--fg-muted)" }}>
+                          {job.schedule}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               );
             })}

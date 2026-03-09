@@ -95,6 +95,28 @@ function getDb() {
       )
     `);
 
+    sqlite.exec(`
+      CREATE TABLE IF NOT EXISTS agent_activity (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        agent_name TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'info',
+        message TEXT NOT NULL,
+        metadata TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    sqlite.exec(`
+      CREATE TABLE IF NOT EXISTS cron_job_runs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        cron_job_id INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        message TEXT,
+        started_at TEXT NOT NULL,
+        finished_at TEXT
+      )
+    `);
+
     globalForDb._kanbanDb = sqlite;
   }
   return globalForDb._kanbanDb;

@@ -79,6 +79,28 @@ export const agentStatus = sqliteTable("agent_status", {
   current_task: text("current_task"),
 });
 
+export const agentActivity = sqliteTable("agent_activity", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  agent_name: text("agent_name").notNull(),
+  type: text("type", { enum: ["info", "success", "error", "warning", "task_start", "task_end"] })
+    .notNull()
+    .default("info"),
+  message: text("message").notNull(),
+  metadata: text("metadata"), // JSON string for extra context
+  created_at: text("created_at")
+    .notNull()
+    .default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const cronJobRuns = sqliteTable("cron_job_runs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  cron_job_id: integer("cron_job_id").notNull(),
+  status: text("status", { enum: ["success", "failure"] }).notNull(),
+  message: text("message"),
+  started_at: text("started_at").notNull(),
+  finished_at: text("finished_at"),
+});
+
 export const agents = sqliteTable("agents", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
